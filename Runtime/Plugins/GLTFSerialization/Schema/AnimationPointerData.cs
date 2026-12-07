@@ -19,6 +19,13 @@ namespace GLTF.Schema
         public string secondaryPath = "";
         public string secondaryProperty = "";
         public AttributeAccessor secondaryData;
+
+        /// <summary>
+        /// Static values of the primary and secondary property in the file, for properties that are combined into one
+        /// Unity property (e.g. emissiveFactor × emissiveStrength). Used when only one of them is animated. Null when unknown.
+        /// </summary>
+        public float[] primaryStaticValue;
+        public float[] secondaryStaticValue;
     }
 
 }

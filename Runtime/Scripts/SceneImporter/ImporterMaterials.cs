@@ -1077,6 +1077,36 @@ namespace UnityGLTF
 			return null;
 		}
 
+		private static readonly string EmissiveStrengthPath =
+			$"extensions/{KHR_materials_emissive_strength_Factory.EXTENSION_NAME}/{nameof(KHR_materials_emissive_strength.emissiveStrength)}";
+
+		/// <summary>
+		/// The static value of a material property in the file, as the material import uses it. The path is relative to the
+		/// material, e.g. "emissiveFactor". Used by KHR_animation_pointer for properties that are combined into one Unity property
+		/// (emissiveFactor × emissiveStrength) when only one of them is animated. Returns null for unknown properties.
+		/// </summary>
+		protected virtual float[] GetStaticMaterialValue(GLTFMaterial def, string gltfPropertyPath)
+		{
+			if (def == null) return null;
+
+			if (gltfPropertyPath == "emissiveFactor")
+			{
+				var color = def.EmissiveFactor;
+				return new[] { (float)color.R, (float)color.G, (float)color.B };
+			}
+
+			if (gltfPropertyPath == EmissiveStrengthPath)
+			{
+				// like the material import: the strength is only applied when the extension import is enabled
+				var settings = (Context.Plugins.FirstOrDefault(x => x is MaterialExtensionsImportContext) as MaterialExtensionsImportContext)?.settings;
+				var emissiveStrength = GetEmissiveStrength(def);
+				var strength = settings && settings.KHR_materials_emissive_strength && emissiveStrength != null ? emissiveStrength.emissiveStrength : 1f;
+				return new[] { strength };
+			}
+
+			return null;
+		}
+
 		protected virtual KHR_materials_transmission GetTransmission(GLTFMaterial def)
 		{
 			if (_gltfRoot.ExtensionsUsed != null && _gltfRoot.ExtensionsUsed.Contains(KHR_materials_transmission_Factory.EXTENSION_NAME) &&

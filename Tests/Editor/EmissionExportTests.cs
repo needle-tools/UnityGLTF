@@ -53,7 +53,8 @@ public class EmissionExportTests
 		var objects = new List<Object>();
 		try
 		{
-			// From below 1 to above 1, so some baked frames need a strength and some don't
+			// From below 1 to above 1, so some baked frames need a strength and some don't.
+			// Curve values of animated colors are gamma-encoded, also for HDR colors: Unity plays them back as value.linear.
 			var start = new Color(0.1f, 0.5f, 0.9f, 1);
 			var end = new Color(0.4f, 2f, 3.6f, 1);
 			var root = CreateQuadWithEmission(PbrGraph, start, objects, out var quad);
@@ -89,7 +90,7 @@ public class EmissionExportTests
 			for (var i = 0; i < times.Length; i++)
 			{
 				var t = times[i][0];
-				var expected = Color.Lerp(start, end, t);
+				var expected = Color.Lerp(start, end, t).linear;
 				var strength = strengths[i][0];
 				Assert.LessOrEqual(colors[i].Take(3).Max(), 1 + Tolerance, $"emissiveFactor above 1 at {t:F3}s");
 				Assert.AreEqual(expected.r, colors[i][0] * strength, 1e-3f, $"Emission r at {t:F3}s");

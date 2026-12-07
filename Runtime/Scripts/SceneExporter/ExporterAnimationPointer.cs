@@ -493,11 +493,19 @@ namespace UnityGLTF
 									MaterialExtensionsExportContext)?.settings;
 							var emissiveStrengthSupported =
 								pluginSettings != null && pluginSettings.KHR_materials_emissive_strength;
+							// Animated colors are gamma-encoded, also on HDR color properties: Unity converts them to linear when
+							// it plays the animation (unlike a static HDR color set on the material)
+							Color ToLinear(object value)
+							{
+								var c = (Color)value;
+								return convertToLinearColor ? c.linear : c;
+							}
+
 							if (emissiveStrengthSupported)
 							{
 								for (int i = 0; i < values.Length; i++)
 								{
-									DecomposeEmissionColor((Color)values[i], out var color, out var intensity);
+									DecomposeEmissionColor(ToLinear(values[i]), out var color, out var intensity);
 									colors[i] = color;
 									strengths[i] = intensity;
 									if (intensity > 1)
@@ -509,7 +517,7 @@ namespace UnityGLTF
 								// clamp 0..1
 								for (int i = 0; i < values.Length; i++)
 								{
-									var c = (Color)values[i];
+									var c = ToLinear(values[i]);
 									if (c.r > 1) c.r = 1;
 									if (c.g > 1) c.g = 1;
 									if (c.b > 1) c.b = 1;

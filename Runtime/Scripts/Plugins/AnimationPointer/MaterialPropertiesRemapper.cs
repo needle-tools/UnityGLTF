@@ -367,23 +367,18 @@ namespace UnityGLTF.Plugins
                     $"extensions/{KHR_materials_emissive_strength_Factory.EXTENSION_NAME}/{nameof(KHR_materials_emissive_strength.emissiveStrength)}",
                 ExtensionName = KHR_materials_emissive_strength_Factory.EXTENSION_NAME,
                 CombinePrimaryAndSecondaryOnImport = true,
+                // The Unity property is always the emissive color, also for a channel that only animates emissiveStrength
+                CombineComponentResult = MaterialPointerPropertyMap.CombineResultType.Override,
+                OverrideCombineResultType = GLTFAccessorAttributeType.VEC3,
                 ExportKeepColorAlpha = false,
-                CombinePrimaryAndSecondaryDataFunction = (primary, secondary, exptedResultLength) =>
+                // emissiveFactor × emissiveStrength in linear space (KHR_materials_emissive_strength).
+                // The values that aren't animated are the static values of the file, the gamma encoding happens afterwards.
+                CombinePrimaryAndSecondaryDataFunction = (primary, secondary, expectedResultLength) =>
                 {
                     float strength = (secondary != null && secondary.Length > 0) ? secondary[0] : 1f;
-                    var result = new float[exptedResultLength];
-                    for (int i = 0; i < 3; i++)
-                        result[i] = primary[i] * strength;
-                    if (result.Length == 4)
-                        result[3] = primary[3];
-                    
-                    Color color = result.Length == 3 ? new Color(result[0], result[1], result[2]) : new Color(result[0], result[1], result[2], result[3]);
-                    color = color.gamma;
-                    result[0] = color.r;
-                    result[1] = color.g;
-                    result[2] = color.b;
-                    if (result.Length == 4)
-                        result[3] = color.a;
+                    var result = new float[expectedResultLength];
+                    for (int i = 0; i < result.Length; i++)
+                        result[i] = (primary != null && i < primary.Length ? primary[i] : 0f) * (i < 3 ? strength : 1f);
                     return result;
                 }
             };

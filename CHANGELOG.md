@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [unreleased]
 - fix: `KHR_animation_pointer`: animated `baseColorFactor` alpha was imported with the values of the blue channel
+- fix: `KHR_animation_pointer`: animated `emissiveFactor` was gamma-encoded twice on import and too bright
+- fix: `KHR_animation_pointer`: a static `emissiveStrength` was ignored when only `emissiveFactor` is animated
+- fix: `KHR_animation_pointer`: animating only `emissiveStrength` failed the whole import. It now animates the emissive color with the static `emissiveFactor`
+- fix: `KHR_animation_pointer`: an animation channel that can't be imported is skipped with a warning instead of failing the whole import
+- fix: `KHR_animation_pointer`: animated emission colors were exported without the conversion to linear, too bright in glTF viewers
 
 ## [2.25.1]
 - fix: Canvas export plugin (experimental): compile errors when the `com.unity.ugui` package is not installed. Without it, the plugin now shows a warning and exports nothing

@@ -9,8 +9,10 @@ namespace UnityGLTF.Plugins
         private static readonly string[] MATERIAL_PROPERTY_COMPONENTS = {"x", "y", "z", "w"};
         private static readonly string[] MATERIAL_COLOR_PROPERTY_COMPONENTS = {"r", "g", "b", "a"};
 
+        /// <param name="getStaticValue">Returns the static value of a glTF material property (path relative to the material) or null.
+        /// Used for properties that are combined into one Unity property, when only one of them is animated.</param>
         internal static bool BuildImportMaterialAnimationPointerData(string pointerPath, MaterialPropertiesRemapper remapper, Material material,
-            string gltfProperty, AttributeAccessor accessor, out AnimationPointerData pointerData)
+            string gltfProperty, AttributeAccessor accessor, out AnimationPointerData pointerData, System.Func<string, float[]> getStaticValue = null)
         {
             var valueType = accessor.AccessorId.Value.Type;
             pointerData = new AnimationPointerData();
@@ -29,6 +31,11 @@ namespace UnityGLTF.Plugins
                 if (propertyMap.CombinePrimaryAndSecondaryDataFunction == null)
                     return false;
                 pointerData.secondaryPath = propertyMap.GltfSecondaryPropertyName;
+                if (getStaticValue != null)
+                {
+                    pointerData.primaryStaticValue = getStaticValue(propertyMap.GltfPropertyName);
+                    pointerData.secondaryStaticValue = getStaticValue(propertyMap.GltfSecondaryPropertyName);
+                }
             }
 
             var pointerDataCopy = pointerData;
@@ -93,6 +100,13 @@ namespace UnityGLTF.Plugins
             return result;
         }
         
+        /// <summary>
+        /// Converts the glTF values of one keyframe to the values of the Unity property.
+        /// Values are read as they are stored in glTF (colors are linear), combined with the secondary property if the map
+        /// combines two glTF properties into one Unity property (in linear space, e.g. emissiveFactor × emissiveStrength), and
+        /// then gamma-encoded once for sRGB color properties, which Unity converts back to linear when it animates them.
+        /// A property that isn't animated uses its static value from the file.
+        /// </summary>
         internal static float[] MaterialValueConversion(int index, int componentCount, MaterialPointerPropertyMap map, AnimationPointerData pointerData)
         {
             int resultComponentCount = componentCount;
@@ -100,100 +114,58 @@ namespace UnityGLTF.Plugins
             {
                 resultComponentCount = map.OverrideCombineResultType.ComponentCount();
             }
-            float[] primary = new float[0];
-            float[] result = new float[resultComponentCount];
-            if (pointerData.primaryData != null)
-            {
-                var primaryData = pointerData.primaryData.AccessorContent;
-                switch (componentCount)
-                {
-                    case 1:
-                        primary = new float[1];
-                        primary[0] = primaryData.AsFloats[index];
-                        break;
-                    case 2:
-                        primary = new float[2];
-                        var frameData2 = primaryData.AsFloat2s[index];
-                        primary[0] = frameData2.x;
-                        primary[1] = frameData2.y;
-                        break;
-                    case 3:
-                        primary = new float[3];
-                        var frameData3 = primaryData.AsFloat3s[index];
-                        if (map.PropertyType == MaterialPointerPropertyMap.PropertyTypeOption.SRGBColor)
-                        {
-                            Color gammaColor = new Color(frameData3.x, frameData3.y, frameData3.z).gamma;
-                            primary[0] = gammaColor.r;
-                            primary[1] = gammaColor.g;
-                            primary[2] = gammaColor.b;
-                        }
-                        else
-                        {
-                            primary[0] = frameData3.x;
-                            primary[1] = frameData3.y;
-                            primary[2] = frameData3.z;
-                        }
 
-                        break;
-                    case 4:
-                        primary = new float[4];
-                        var frameData4 = primaryData.AsFloat4s[index];
-                        if (map.PropertyType == MaterialPointerPropertyMap.PropertyTypeOption.SRGBColor)
-                        {
-                            Color gammaColor = new Color(frameData4.x, frameData4.y, frameData4.z, frameData4.w).gamma;
-                            primary[0] = gammaColor.r;
-                            primary[1] = gammaColor.g;
-                            primary[2] = gammaColor.b;
-                            primary[3] = gammaColor.a;
-                        }
-                        else
-                        {
-                            primary[0] = frameData4.x;
-                            primary[1] = frameData4.y;
-                            primary[2] = frameData4.z;
-                            primary[3] = frameData4.w;
-                        }
+            var primary = pointerData.primaryData != null
+                ? ReadComponents(pointerData.primaryData, index)
+                : pointerData.primaryStaticValue;
+            if (primary == null) primary = new float[0];
 
-                        break;
-                }
-            }
-            
-
+            float[] result;
             if (map.CombinePrimaryAndSecondaryOnImport && map.CombinePrimaryAndSecondaryDataFunction != null)
             {
-                float[] secondary = new float[0];
+                var secondary = pointerData.secondaryData != null
+                    ? ReadComponents(pointerData.secondaryData, index)
+                    : pointerData.secondaryStaticValue;
+                if (secondary == null) secondary = new float[0];
 
-                if (pointerData.secondaryData != null && pointerData.secondaryData.AccessorContent.AsFloats != null)
-                {
-                    NumericArray secondaryData = pointerData.secondaryData.AccessorContent;
-                    switch (pointerData.secondaryData.AccessorId.Value.Type)
-                    {
-                        case GLTFAccessorAttributeType.SCALAR:
-                            secondary = new float[] { secondaryData.AsFloats[index] };
-                            break;
-                        case GLTFAccessorAttributeType.VEC2:
-                            var s2 = secondaryData.AsFloat2s[index];
-                            secondary = new float[] { s2.x, s2.y };
-                            break;
-                        case GLTFAccessorAttributeType.VEC3:
-                            var s3 = secondaryData.AsFloat3s[index];
-                            secondary = new float[] { s3.x, s3.y, s3.z };
-                            break;
-                        case GLTFAccessorAttributeType.VEC4:
-                            var s4 = secondaryData.AsFloat4s[index];
-                            secondary = new float[] { s4.x, s4.y, s4.z, s4.w };
-                            break;
-                        default:
-                            return primary;
-                    }
-                }
-
-                result = map.CombinePrimaryAndSecondaryDataFunction(primary, secondary, result.Length);
+                result = map.CombinePrimaryAndSecondaryDataFunction(primary, secondary, resultComponentCount);
             }
             else
                 result = primary;
 
+            if (map.PropertyType == MaterialPointerPropertyMap.PropertyTypeOption.SRGBColor)
+            {
+                // rgb only, alpha is linear
+                for (int i = 0; i < result.Length && i < 3; i++)
+                    result[i] = Mathf.LinearToGammaSpace(result[i]);
+            }
+
             return result;
+        }
+
+        /// <summary>The components of one element of a float accessor, null if the accessor doesn't contain floats</summary>
+        private static float[] ReadComponents(AttributeAccessor accessor, int index)
+        {
+            var content = accessor.AccessorContent;
+            switch (accessor.AccessorId.Value.Type)
+            {
+                case GLTFAccessorAttributeType.SCALAR:
+                    return content.AsFloats == null ? null : new[] { content.AsFloats[index] };
+                case GLTFAccessorAttributeType.VEC2:
+                    if (content.AsFloat2s == null) return null;
+                    var v2 = content.AsFloat2s[index];
+                    return new[] { v2.x, v2.y };
+                case GLTFAccessorAttributeType.VEC3:
+                    if (content.AsFloat3s == null) return null;
+                    var v3 = content.AsFloat3s[index];
+                    return new[] { v3.x, v3.y, v3.z };
+                case GLTFAccessorAttributeType.VEC4:
+                    if (content.AsFloat4s == null) return null;
+                    var v4 = content.AsFloat4s[index];
+                    return new[] { v4.x, v4.y, v4.z, v4.w };
+                default:
+                    return null;
+            }
         }
     }    
     

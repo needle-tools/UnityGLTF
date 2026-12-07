@@ -405,7 +405,9 @@ namespace UnityGLTF
 									if (!mat.UnityMaterial)
 										continue;
 									
-									if (!AnimationPointerHelpers.BuildImportMaterialAnimationPointerData(pointer.path, pointerImportContext.materialPropertiesRemapper, mat.UnityMaterial, gltfPropertyPath, samplerCache.Output, out pointerData))
+									var gltfMaterial = _gltfRoot.Materials != null && rootIndex.index < _gltfRoot.Materials.Count ? _gltfRoot.Materials[rootIndex.index] : null;
+									if (!AnimationPointerHelpers.BuildImportMaterialAnimationPointerData(pointer.path, pointerImportContext.materialPropertiesRemapper, mat.UnityMaterial, gltfPropertyPath, samplerCache.Output, out pointerData,
+										    propertyPath => GetStaticMaterialValue(gltfMaterial, propertyPath)))
 										continue;
 									pointerData.targetNodeIds = nodeIds;
 									if (string.IsNullOrEmpty(pointerData.primaryPath))
@@ -532,9 +534,18 @@ namespace UnityGLTF
 						case GLTFAnimationChannelPath.pointer:
 							if (pointerData.importAccessorContentConversion == null)
 								continue;
-							SetAnimationCurve(clip, relativePath, pointerData.unityPropertyNames, input, output,
-								samplerCache.Interpolation, pointerData.targetType,
-								(data, frame) => pointerData.importAccessorContentConversion(pointerData, frame));
+							try
+							{
+								SetAnimationCurve(clip, relativePath, pointerData.unityPropertyNames, input, output,
+									samplerCache.Interpolation, pointerData.targetType,
+									(data, frame) => pointerData.importAccessorContentConversion(pointerData, frame));
+							}
+							catch (Exception e)
+							{
+								// The values are converted before any curve is set, so a failing channel adds nothing to the clip.
+								// Skip it instead of failing the whole import.
+								Debug.Log(LogType.Warning, $"Skipped animation channel \"{relativePath}\" of animation \"{clip.name}\" (File: {_gltfFileName}): {e.Message}");
+							}
 							break;
 						case GLTFAnimationChannelPath.translation:
 							propertyNames = new string[] { "localPosition.x", "localPosition.y", "localPosition.z" };
